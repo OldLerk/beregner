@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Jespers Watt Test Beregner</title>
+
+<style>
+    body {
+        font-family: Arial, sans-serif;
+        margin: 20px;
+        max-width: 600px;
+        margin-left: auto;
+        margin-right: auto;
+    }
+    h2 { text-align: center; }
+    label { display: block; margin-top: 12px; }
+    input {
+        width: 100%; padding: 14px; margin-top: 6px;
+        font-size: 1.1rem; border: 1px solid #ccc; border-radius: 6px;
+    }
+    button {
+        width: 100%; padding: 16px; margin-top: 18px;
+        font-size: 1.2rem; background: #0078d4; color: white;
+        border: none; border-radius: 6px; cursor: pointer;
+    }
+    .result {
+        margin-top: 25px; padding: 18px;
+        background: #f3f3f3; border-radius: 8px;
+        font-size: 1.1rem;
+    }
+    .stars { font-size: 1.4rem; color: #f4b400; }
+</style>
+</head>
+
+<body>
+
+<h2>Jespers Watt Test Beregner</h2>
+<p style="text-align:center;">Indtast dine tal og få en enkel forklaring på, hvordan du bliver bedre.</p>
+
+<label>Sidste fulde watt-trin:</label>
+<input type="number" id="fullStep">
+
+<label>Watt på ufuldendt trin:</label>
+<input type="number" id="partialStep">
+
+<label>Sekunder kørt på ufuldendt trin (0–60):</label>
+<input type="number" id="seconds">
+
+<label>Din vægt (kg):</label>
+<input type="number" id="weight">
+
+<button onclick="calculate()">Beregn</button>
+
+<div class="result" id="output"></div>
+
+<!-- MAILFELTET ER FLYTTET NED OG SKJULT FRA START -->
+<div id="emailContainer" style="display:none; margin-top:20px;">
+    <label>Din mailadresse:</label>
+    <input type="email" id="email">
+</div>
+
+<!-- MAIL-KNAPPEN ER SKJULT FRA START -->
+<button id="mailButton" onclick="sendMail()" style="display:none;">Send resultat til min mail</button>
+
+<script>
+let lastResults = "";
+let lastAdvice = "";
+let testTimestamp = "";
+
+function starRating(value, thresholds) {
+    if (value < thresholds[0]) return 1;
+    if (value < thresholds[1]) return 2;
+    if (value < thresholds[2]) return 3;
+    if (value < thresholds[3]) return 4;
+    return 5;
+}
+
+function advice(score, type) {
+    const texts = {
+        vo2: {
+            1: "Du kan forbedre dig meget. Prøv at cykle lidt oftere og tag små pauser, hvis du bliver træt.",
+            2: "Du er i gang. Prøv at cykle lidt længere ture i et tempo, hvor du kan snakke imens.",
+            3: "Du er i god form. Lav korte intervaller, hvor du cykler hurtigt i 1-2 minutter.",
+            4: "Du er rigtig stærk. Lav hårdere intervaller på 3-5 minutter, hvor du presser dig selv.",
+            5: "Du er supertrænet. Forbedr dig med svære intervaller og god restitution."
+        },
+        ftp: {
+            1: "Du kan blive meget stærkere. Cykle lidt oftere og hold et jævnt tempo.",
+            2: "Du er på vej. Cykle længere ture i roligt tempo.",
+            3: "Du er godt med. Lav længere intervaller på 5-10 minutter.",
+            4: "Du er rigtig stærk. Lav over/under-intervaller og længere ture med tempo.",
+            5: "Du er på topniveau. Træn specifikt og sørg for god hvile."
+        }
+    };
+    return texts[type][score];
+}
+
+function calculate() {
+    const full = parseFloat(document.getElementById("fullStep").value);
+    const partial = parseFloat(document.getElementById("partialStep").value);
+    const sec = parseFloat(document.getElementById("seconds").value);
+    const weight = parseFloat(document.getElementById("weight").value);
+
+    if (isNaN(full) || isNaN(partial) || isNaN(sec) || isNaN(weight)) {
+        document.getElementById("output").innerHTML = "<b>Udfyld alle felter.</b>";
+        return;
+    }
+
+    // DATO OG TID
+    const now = new Date();
+    testTimestamp = now.toLocaleString("da-DK");
+
+    const increment = partial - full;
+    const MAP = full + (increment * (sec / 60));
+    const VO2 = (MAP * 12) / weight;
+    const FTP_low = MAP * 0.72;
+    const FTP_high = MAP * 0.78;
+    const FTPkg = (FTP_low + FTP_high) / 2 / weight;
+
+    const vo2Score = starRating(VO2, [35, 45, 52, 60]);
+    const ftpScore = starRating(FTPkg, [2.0, 2.5, 3.2, 4.0]);
+
+    const vo2Advice = advice(vo2Score, "vo2");
+    const ftpAdvice = advice(ftpScore, "ftp");
+
+    lastResults =
+        `MAP: ${MAP.toFixed(1)} watt\n` +
+        `VO2max: ${VO2.toFixed(1)} ml/kg/min (${vo2Score} stjerner)\n` +
+        `FTP: ${FTP_low.toFixed(0)} - ${FTP_high.toFixed(0)} watt\n` +
+        `FTP pr. kg: ${FTPkg.toFixed(2)} W/kg (${ftpScore} stjerner)\n`;
+
+    lastAdvice =
+        `VO2max råd: ${vo2Advice}\n` +
+        `FTP råd: ${ftpAdvice}\n`;
+
+    document.getElementById("output").innerHTML = `
+        <h3>Resultater</h3>
+
+        <p><b>MAP:</b> ${MAP.toFixed(1)} watt</p>
+
+        <p><b>VO₂max:</b> ${VO2.toFixed(1)} ml/kg/min<br>
+        <span class="stars">${"⭐".repeat(vo2Score)}</span><br>
+        ${vo2Advice}</p>
+
+        <p><b>FTP (estimat):</b> ${FTP_low.toFixed(0)} – ${FTP_high.toFixed(0)} watt<br>
+        <b>FTP pr. kg:</b> ${FTPkg.toFixed(2)} W/kg<br>
+        <span class="stars">${"⭐".repeat(ftpScore)}</span><br>
+        ${ftpAdvice}</p>
+    `;
+
+    // VIS MAILFELT OG KNAP EFTER BEREGNING
+    document.getElementById("emailContainer").style.display = "block";
+    document.getElementById("mailButton").style.display = "block";
+}
+
+function sendMail() {
+    const email = document.getElementById("email").value;
+    if (!email) {
+        alert("Indtast din mailadresse først.");
+        return;
+    }
+
+    const subject = "Resultat af Jespers Watt Test";
+    const body = encodeURIComponent(
+        `Her er dine resultater for watt testen udført ${testTimestamp}:\n\n` +
+        lastResults + "\n" + lastAdvice
+    );
+
+    window.location.href = `mailto:${email}?subject=${subject}&body=${body}`;
+}
+</script>
+
+</body>
+</html>
